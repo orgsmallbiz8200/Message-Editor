@@ -109,15 +109,12 @@
   </div>
 
   <script>
-    const MONDAY_API_URL = "https://api.monday.com/v2";
+    // Backend URL (monday code deployment). Leave empty when index.html is
+    // served by the backend itself; set it when hosted on GitHub Pages.
+    // No secrets live in this file — the Monday token is only on the backend.
+    const BACKEND_URL = "https://c773e-service-37522023-a206cf9a.eu.monday.app";
 
-    // IMPORTANT:
-    // Use a backend/API proxy if this app will be shared with users.
-    const MONDAY_API_TOKEN = "eyJhbGciOiJIUzI1NiJ9.eyJ0aWQiOjczNTQ2NDI4OCwiYWFpIjoxMSwidWlkIjo5NzM5MDU4MywiaWFkIjoiMjAyNi0xMi0yMlQxNTo1Njo0MC4wMDBaIiwicGVyIjoibWU6d3JpdGUiLCJhY3RpZCI6MTMxMDQ5MjAsInJnbiI6InVzZTEifQ.S1QmQ3_Hx7o-A0Kb2vQnJuhYUznnvPVBfac0ZW76HF4";
-
-    const BOARD_ID = 18412884526;
-
-    const GROUP_ID = "topics";
+    const API_BASE = (BACKEND_URL || window.location.origin).replace(/\/$/, "");
 
     const emailTypeSelect = document.getElementById("emailType");
     const emailText = document.getElementById("emailText");
@@ -142,58 +139,34 @@
       }
     }
 
-    async function callMondayApi(query, variables = {}) {
-      const response = await fetch(MONDAY_API_URL, {
-        method: "POST",
+    async function callBackend(path, options = {}) {
+      const response = await fetch(API_BASE + path, {
+        ...options,
         headers: {
           "Content-Type": "application/json",
-          Authorization: MONDAY_API_TOKEN
-        },
-        body: JSON.stringify({
-          query,
-          variables
-        })
+          ...(options.headers || {})
+        }
       });
 
-      const result = await response.json();
+      let result = {};
+      try {
+        result = await response.json();
+      } catch (_) {}
 
-      if (!response.ok || result.errors) {
+      if (!response.ok) {
         console.error(result);
-        throw new Error(result.errors?.[0]?.message || "Monday API request failed");
+        throw new Error(result.error || "Request failed (" + response.status + ")");
       }
 
-      return result.data;
+      return result;
     }
 
     async function fetchEmails() {
       setStatus("Loading emails...");
 
-      const query = `
-        query GetEmailItems($boardId: [ID!], $groupId: [String]) {
-          boards(ids: $boardId) {
-            groups(ids: $groupId) {
-              id
-              items_page(limit: 500) {
-                items {
-                  id
-                  name
-                  updates {
-                    id
-                    text_body
-                  }
-                }
-              }
-            }
-          }
-        }
-      `;
+      const data = await callBackend("/api/emails");
 
-      const data = await callMondayApi(query, {
-        boardId: [BOARD_ID],
-        groupId: [GROUP_ID]
-      });
-
-      emailItems = data.boards[0]?.groups[0]?.items_page.items || [];
+      emailItems = data.items || [];
 
       populateDropdown();
 
@@ -241,7 +214,7 @@
         return;
       }
 
-      const firstUpdate = selectedItem.updates?.[0];
+      const firstUpdate = selectedItem.update;
 
       editorBox.classList.remove("hidden");
 
@@ -264,7 +237,7 @@
         return;
       }
 
-      const firstUpdate = selectedItem.updates?.[0];
+      const firstUpdate = selectedItem.update;
 
       if (!firstUpdate?.id) {
         setStatus("No update ID found for this email type.", "error");
@@ -274,21 +247,10 @@
       saveBtn.disabled = true;
       setStatus("Saving...");
 
-      const mutation = `
-        mutation EditUpdate($updateId: ID!, $body: String!) {
-          edit_update(
-            id: $updateId
-            body: $body
-          ) {
-            item_id
-          }
-        }
-      `;
-
       try {
-        await callMondayApi(mutation, {
-          updateId: firstUpdate.id,
-          body: emailText.value
+        await callBackend("/api/emails/" + encodeURIComponent(selectedItem.id), {
+          method: "PUT",
+          body: JSON.stringify({ body: emailText.value })
         });
 
         firstUpdate.text_body = emailText.value;

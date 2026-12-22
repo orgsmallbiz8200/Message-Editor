@@ -1,0 +1,16 @@
+{
+  "name": "monday-email-editor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Backend proxy for the Monday Email Editor; keeps the Monday API token server-side.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@mondaycom/apps-sdk": "^3.3.2"
+  }
+}
